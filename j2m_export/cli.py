@@ -10,6 +10,7 @@ from .config import Config
 from .jira import JiraClient
 from .converter import MarkdownConverter
 from .utils import get_combined_filename, bytes_to_mb, is_within_size_limit
+from .okf_writer import OkfWriter
 
 logger = logging.getLogger(__name__)
 
@@ -173,12 +174,13 @@ def format_issue_md(issue: Dict, converter: MarkdownConverter, base_url: str, ex
 
     md += f"- **URL**: {url}\n\n"
 
-    md += "## Description\n"
-    description = rendered.get('description', fields.get('description', ''))
-    md += converter.convert(description)
+    if 'description' not in exclude_fields:
+        md += "## Description\n"
+        description = rendered.get('description', fields.get('description', ''))
+        md += converter.convert(description)
 
     # コメントの処理
-    comments_data = fields.get('comment', {}).get('comments', [])
+    comments_data = [] if 'comment' in exclude_fields else fields.get('comment', {}).get('comments', [])
     if comments_data:
         md += "\n## Comments\n"
         # レンダリング済みコメントは renderedFields の入れ子構造の中に格納されている。
@@ -268,6 +270,37 @@ def main():
     if not os.access(output_dir, os.W_OK):
         logger.error(f"出力ディレクトリへの書き込み権限がありません（現象）。ディレクトリの権限を確認してください（対処方法）。詳細: {output_dir}（原因）")
         sys.exit(1)
+
+    # OKF形式はチケットごとに1ファイルのため、分割（max_mb）と
+    # レジューム（チェックポイント）は適用しない。詳細は docs/okf-mapping.md。
+    if config.output_format == "okf":
+        writer = OkfWriter(
+            output_dir=config.output_dir,
+            base_url=config.base_url,
+            converter=converter,
+            body_formatter=lambda issue: format_issue_md(
+                issue, converter, config.base_url, config.exclude_fields
+            ),
+            exclude_fields=config.exclude_fields,
+            non_ignorable_ids=NON_IGNORABLE_IDS,
+            overwrite=config.overwrite,
+            stop_threshold_mb=config.stop_threshold_mb,
+        )
+        try:
+            total_to_process = len(issues_to_process)
+        except Exception as e:
+            logger.error(f"チケット件数の取得中にエラーが発生しました（現象）。ネットワーク環境やJiraの状態を確認してください（対処方法）。詳細: {e}（原因）")
+            sys.exit(1)
+        logger.info(f"合計 {total_to_process} 件のチケットを処理対象として決定しました。OKF形式でエクスポートを開始します。")
+        try:
+            writer.write(issues_to_process, config.proj_keys, config.labels, config.jql)
+        except (Exception, KeyboardInterrupt) as e:
+            logger.error(f"エクスポート処理中にエラーが発生し中断しました（現象）。出力先の index.md と概念文書の保存状態を確認し、障害原因を解消後、再度コマンドを実行してください（対処方法）。詳細: {e}（原因）")
+            sys.exit(1)
+        logger.info("-" * 50)
+        logger.info(f"{writer.exported_count} 件のチケットを正常にエクスポートしました。")
+        logger.info(f"合計サイズ: {bytes_to_mb(writer.total_bytes):.2f}MB")
+        return
 
     checkpoint_path = get_checkpoint_path(config.output_dir)
     resume_state = None

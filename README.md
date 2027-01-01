@@ -12,6 +12,7 @@ Jira Data Center のチケット情報を REST API で取得し、AIナレッジ
 - HTTP/HTTPS Proxy (CONNECTトンネル) 対応
 - 出力ファイルサイズ制限機能（1ファイルあたりの上限および実行全体の上限）
 - 中断・エラー発生時の自動レジューム（再開）機能
+- Open Knowledge Format (OKF) v0.3 バンドル形式での出力（`--output-format okf`、既定は従来の結合形式）
 
 ## セットアップ
 
@@ -124,6 +125,34 @@ graph TD
 - `--exclude-fields`: 除外するフィールドの内部ID（複数指定可能。スペース区切り）
 - `--overwrite`: 同名ファイルが存在する場合に上書きする（指定しない場合はSuffixが付与されます）
 - `--no-resume`: 途中からの再開を行わず、最初から新規エクスポートを実行します
+- `--output-format`: 出力形式（`markdown`: 従来の結合形式（既定）、`okf`: OKF v0.3 バンドル形式）。設定ファイルの `output_format` でも指定可能
+
+## 出力形式
+
+出力形式は2種類あり、`--output-format` オプションまたは設定ファイルの `output_format` キーで切り替えます。既定は従来形式です。
+
+| 形式 | 指定値 | 出力 |
+| --- | --- | --- |
+| 従来形式（既定） | `markdown` | 複数チケットを結合した Markdown ファイル |
+| OKF形式 | `okf` | [Open Knowledge Format (OKF) v0.3](https://raw.githubusercontent.com/open-knowledge-format/open-knowledge-format/main/SPEC.md) バンドル（`index.md` + チケットごとに1ファイル） |
+
+### OKF v0.3 バンドル形式
+
+`--output-format okf` を指定すると、出力先ディレクトリ配下に専用サブディレクトリを作り、そこを束ルートとして出力します。
+
+```bash
+python -m j2m_export.cli --output-format okf
+```
+
+```text
+{output_dir}/
+└── {結合ファイル名の基底}_okf/   ← 束ルート
+    ├── index.md                   ← バンドルメタデータ（okf_version: "0.3"）+ チケット一覧への相対リンク
+    ├── {チケットキー}.md          ← チケットごとの概念文書（例: PROJ-123.md）
+    └── ...
+```
+
+チケット概念文書のフロントマターには、`type: Jira Issue`、`title`（サマリー）、`description`（説明の1行要約）、`resource`（チケットURL）、`tags`（ラベル）、`sources`、`generated` と、`x-j2m-status` などの拡張キーを書きます。OKFの `status` は知識のライフサイクルであり課題状態ではないため書かず、課題状態は `x-j2m-status` に置きます。OKF形式では1ファイルあたりのサイズ制限（`--max-mb`）とレジュームは適用されず、累計上限（`--stop-threshold-mb`）は適用されます。項目ごとの対応は [docs/okf-mapping.md](docs/okf-mapping.md) を参照してください。
 
 ## ファイル名規則
 
@@ -147,6 +176,8 @@ graph TD
   全出力ファイルの合計サイズがこの値（既定 950.0MB）を超える見込みになった時点で、チケットの取得と出力を停止し、処理を終了します。
 
 ## レジューム（再開）機能の挙動
+
+※ レジュームは従来形式（`markdown`）のみの機能です。OKF形式では適用されず、中断時は出力済みチケット分で `index.md` を保存したうえで、再実行時に先頭から再取得します（`--overwrite` を指定しない場合は別バンドルが作成されます）。
 
 - **自動進捗保存と再開**:
   大量のチケット取得中に 504 Gateway Timeout や一時的なネットワーク障害が発生した場合、それまで処理したデータを即座にファイル出力し、出力ディレクトリに進捗状態ファイル（`.j2m_resume.json`）を保存します。
@@ -172,7 +203,7 @@ graph TD
 - **504 Gateway Timeout / 最大リトライ回数超過による中断**:
   - 現象: 取得の途中で504エラー等のネットワーク例外が発生し停止する。
   - 原因: レート制限やJiraサーバーの一時的な高負荷。
-  - 対処: それまでに取得できたデータはファイルに保存され、`.j2m_resume.json` に進捗が記録されています。ネットワーク状態やJiraの状態を確認後、再度コマンドを実行することで途中からエクスポートを再開できます。
+  - 対処: それまでに取得できたデータはファイルに保存され、`.j2m_resume.json` に進捗が記録されています。ネットワーク状態やJiraの状態を確認後、再度コマンドを実行することで途中からエクスポートを再開できます（OKF形式ではレジュームは適用されず、先頭から再取得します）。
 - **Configuration error**:
   - 現象: 実行時にエラーが発生して停止する。
   - 原因: `base_url` や `token` などの必須設定が不足している。
@@ -271,6 +302,7 @@ A local CLI tool to export Jira Data Center ticket information to Markdown for A
 - Supports export by specific issue keys
 - HTTP/HTTPS Proxy support
 - Output file size limit functionality
+- Open Knowledge Format (OKF) v0.3 bundle output (`--output-format okf`; the combined format remains the default)
 
 ## Setup
 
@@ -295,3 +327,14 @@ cp j2m_config_sample.yaml j2m_config.yaml
 ```bash
 python -m j2m_export.cli
 ```
+
+## Output Formats
+
+Two output formats are available via the `--output-format` option or the `output_format` key in the configuration file. The default is the traditional combined format.
+
+| Format | Value | Output |
+| --- | --- | --- |
+| Traditional (default) | `markdown` | Combined Markdown file(s) containing multiple tickets |
+| OKF | `okf` | [Open Knowledge Format (OKF) v0.3](https://raw.githubusercontent.com/open-knowledge-format/open-knowledge-format/main/SPEC.md) bundle (`index.md` + one file per ticket) |
+
+With `--output-format okf`, a dedicated subdirectory under the output directory becomes the bundle root, containing `index.md` (bundle metadata with `okf_version: "0.3"` plus relative links) and one concept document per ticket (`{issue-key}.md`). Each concept document carries frontmatter such as `type: Jira Issue`, `title`, `description`, `resource`, `tags`, `sources`, `generated`, and `x-j2m-*` extension keys; the issue status is stored in `x-j2m-status` because OKF `status` means the knowledge lifecycle. The per-file size limit (`--max-mb`) and resume do not apply to the OKF format, while the total size limit (`--stop-threshold-mb`) does. See [docs/okf-mapping.md](docs/okf-mapping.md) for the field-by-field mapping (in Japanese).
