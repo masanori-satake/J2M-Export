@@ -24,6 +24,11 @@ token: "your_bearer_token_here"
 #   - "priority"
 #   - "reporter"
 
+# 出力形式 (既定: markdown)
+# markdown: 従来の結合形式
+# okf: Open Knowledge Format (OKF) v0.3 バンドル形式（index.md + チケットごとに1ファイル）
+# output_format: "markdown"
+
 # 出力先ディレクトリ (既定: output)
 output_dir: "output"
 
