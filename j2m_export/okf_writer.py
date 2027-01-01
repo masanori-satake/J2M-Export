@@ -248,9 +248,11 @@ class OkfWriter:
         url = f"{self._base_url}/browse/{key}" if key else ""
 
         frontmatter: Dict[str, Any] = {"type": "Jira Issue", "title": summary}
-        description = summarize_description(
-            self._converter.convert(rendered.get("description", fields.get("description", "")))
-        )
+        description = ""
+        if not self._excluded("description"):
+            description = summarize_description(
+                self._converter.convert(rendered.get("description", fields.get("description", "")))
+            )
         if description:
             frontmatter["description"] = description
         if url:

@@ -244,3 +244,19 @@ class TestConfigOutputFormat:
         )
         with pytest.raises(ValueError):
             config.validate()
+
+
+def test_exclude_description_and_comment():
+    """description / comment の除外がフロントマターと本文の両方に効くこと。"""
+    issue = make_issue(
+        comment={"comments": [{"author": {"displayName": "山田 太郎"},
+                                "created": "2024-01-02T11:00:00.000+0900",
+                                "body": "調査中です。"}]}
+    )
+    writer = make_writer(exclude_fields=["description", "comment"])
+    document = writer.format_issue_document(issue)
+    fm = parse_frontmatter(document)
+    assert "description" not in fm
+    assert "## Description" not in document
+    assert "## Comments" not in document
+    assert "調査中です" not in document

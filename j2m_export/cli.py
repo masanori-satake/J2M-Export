@@ -174,12 +174,13 @@ def format_issue_md(issue: Dict, converter: MarkdownConverter, base_url: str, ex
 
     md += f"- **URL**: {url}\n\n"
 
-    md += "## Description\n"
-    description = rendered.get('description', fields.get('description', ''))
-    md += converter.convert(description)
+    if 'description' not in exclude_fields:
+        md += "## Description\n"
+        description = rendered.get('description', fields.get('description', ''))
+        md += converter.convert(description)
 
     # コメントの処理
-    comments_data = fields.get('comment', {}).get('comments', [])
+    comments_data = [] if 'comment' in exclude_fields else fields.get('comment', {}).get('comments', [])
     if comments_data:
         md += "\n## Comments\n"
         # レンダリング済みコメントは renderedFields の入れ子構造の中に格納されている。
@@ -294,7 +295,7 @@ def main():
         try:
             writer.write(issues_to_process, config.proj_keys, config.labels, config.jql)
         except (Exception, KeyboardInterrupt) as e:
-            logger.error(f"エクスポート処理中にエラーが発生し中断しました（現象）。出力済みチケットの index.md は保存されています。障害原因を解消後、再度コマンドを実行してください（対処方法）。詳細: {e}（原因）")
+            logger.error(f"エクスポート処理中にエラーが発生し中断しました（現象）。出力先の index.md と概念文書の保存状態を確認し、障害原因を解消後、再度コマンドを実行してください（対処方法）。詳細: {e}（原因）")
             sys.exit(1)
         logger.info("-" * 50)
         logger.info(f"{writer.exported_count} 件のチケットを正常にエクスポートしました。")

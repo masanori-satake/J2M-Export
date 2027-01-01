@@ -88,7 +88,9 @@ RFC 3339 が前提の項目では省略する。
 `--exclude-fields` / 設定 `exclude_fields` は OKF形式にも適用する。
 除外指定されたフィールドは、本文のメタ情報に加えて、対応する
 フロントマター項目（`tags`、`sources` の `author` / `last_modified`、
-`x-j2m-*`）も省略する。ただし必須フィールド
+`x-j2m-*`）も省略する。`description` を除外指定した場合は
+フロントマターの `description` と本文の説明セクションを、`comment` を
+除外指定した場合は本文のコメントセクションを省略する（従来形式も同じ）。ただし必須フィールド
 （`summary`、`project`、`status`、`assignee`、`created`、`key`）は
 従来形式と同じく除外設定を無視して常に出力する。
 
